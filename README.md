@@ -2,6 +2,12 @@
 
 A customizable logging app built with Flutter that uses Google Sheets as its data store and Google Drive to manage media files. Create spreadsheets, configure your own columns, and keep track of information through a flexible logging interface.
 
+<p align="center">
+  <a href="https://github.com/USERNAME/REPOSITORY/releases/latest">
+    <img src="https://img.shields.io/badge/Download-Latest%20Build-238636?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest Build">
+  </a>
+</p>
+
 ## Demo
 https://youtu.be/B97l4Vj5tMo
 
