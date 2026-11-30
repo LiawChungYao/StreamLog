@@ -9,7 +9,7 @@ A customizable logging app built with Flutter that uses Google Sheets as its dat
 </p>
 
 ## Demo
-https://youtu.be/B97l4Vj5tMo
+[![StreamLog Demo](https://img.youtube.com/vi/B97l4Vj5tMo/maxresdefault.jpg)](https://www.youtube.com/watch?v=B97l4Vj5tMo)
 
 
 ## Features
