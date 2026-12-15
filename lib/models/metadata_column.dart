@@ -4,12 +4,57 @@ import 'column_type.dart';
 import 'log_column.dart';
 import '../util/ui_helper.dart';
 
+
+enum MetadataOptionFilter {
+  neutral,
+  include,
+  exclude,
+}
+
+class MetadataFilterState {
+  final Map<String, MetadataOptionFilter> optionStates;
+
+  const MetadataFilterState({
+    this.optionStates = const {},
+  });
+
+  MetadataOptionFilter stateFor(String option) {
+    return optionStates[option] ?? MetadataOptionFilter.neutral;
+  }
+
+  MetadataFilterState copyWith({
+    Map<String, MetadataOptionFilter>? optionStates,
+  }) {
+    return MetadataFilterState(
+      optionStates: optionStates ?? this.optionStates,
+    );
+  }
+
+  MetadataFilterState cycleOption(String option) {
+    final updated = Map<String, MetadataOptionFilter>.from(optionStates);
+
+    switch (stateFor(option)) {
+      case MetadataOptionFilter.neutral:
+        updated[option] = MetadataOptionFilter.include;
+        break;
+      case MetadataOptionFilter.include:
+        updated[option] = MetadataOptionFilter.exclude;
+        break;
+      case MetadataOptionFilter.exclude:
+        updated.remove(option);
+        break;
+    }
+
+    return copyWith(optionStates: updated);
+  }
+}
+
 class MetadataColumn extends ColumnType {
   final MetadataConfig config;
 
   const MetadataColumn({
     this.config = const MetadataConfig(
-      mode: MetadataMode.freeText,
+      mode: MetadataMode.singleSelect,
     ),
   });
 
@@ -31,8 +76,6 @@ class MetadataColumn extends ColumnType {
     }
 
     switch (config.mode) {
-      case MetadataMode.freeText:
-        return null;
 
       case MetadataMode.singleSelect:
         if (!config.options.contains(value.toString()) && value != null) {
@@ -61,10 +104,9 @@ class MetadataColumn extends ColumnType {
     final modeString = values['mode']?.toString() ?? '';
 
     final mode = switch (modeString) {
-      'freeText' => MetadataMode.freeText,
       'singleSelect' => MetadataMode.singleSelect,
       'multiSelect' => MetadataMode.multiSelect,
-      '' => MetadataMode.freeText,
+      '' => MetadataMode.singleSelect,
       _ => throw Exception(
           'Unknown metadata mode "$modeString"',
         ),
@@ -118,7 +160,6 @@ class MetadataColumn extends ColumnType {
           },
         ),
 
-        if (config.mode != MetadataMode.freeText) ...[
           const SizedBox(height: 16),
 
           Row(
@@ -232,7 +273,6 @@ class MetadataColumn extends ColumnType {
             },
           ),
         ],
-      ],
     );
   }
 
@@ -244,16 +284,6 @@ class MetadataColumn extends ColumnType {
     required ValueChanged<dynamic> onChanged,
   }) {
     switch (config.mode) {
-      case MetadataMode.freeText:
-        return TextFormField(
-          initialValue: value?.toString(),
-          onChanged: onChanged,
-          decoration: InputDecoration(
-            labelText: column.name,
-            border: const OutlineInputBorder(),
-          ),
-        );
-
         case MetadataMode.singleSelect:
           final selectedValue =
               value is String && value.isNotEmpty ? value : null;
@@ -314,10 +344,153 @@ class MetadataColumn extends ColumnType {
     }
   }
 
+  @override
+  Widget buildFilter({
+    required BuildContext context,
+    required LogColumn column,
+    required dynamic filter,
+    required ValueChanged<dynamic> onChanged,
+  }) {
+    final state = filter is MetadataFilterState
+        ? filter
+        : const MetadataFilterState();
+
+    if (config.options.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: config.options.map((option) {
+        final optionState = state.stateFor(option);
+
+        Color backgroundColor;
+        Color foregroundColor;
+        IconData icon;
+        String tooltip;
+
+        switch (optionState) {
+          case MetadataOptionFilter.neutral:
+            backgroundColor = Colors.grey.shade200;
+            foregroundColor = Colors.grey.shade800;
+            icon = Icons.circle_outlined;
+            tooltip = 'Neutral';
+            break;
+
+          case MetadataOptionFilter.include:
+            backgroundColor = Colors.green.shade100;
+            foregroundColor = Colors.green.shade900;
+            icon = Icons.check_circle;
+            tooltip = 'Include';
+            break;
+
+          case MetadataOptionFilter.exclude:
+            backgroundColor = Colors.red.shade100;
+            foregroundColor = Colors.red.shade900;
+            icon = Icons.cancel;
+            tooltip = 'Exclude';
+            break;
+        }
+
+        return Tooltip(
+          message: '$option: $tooltip (tap to change)',
+          child: ActionChip(
+            avatar: Icon(
+              icon,
+              size: 18,
+              color: foregroundColor,
+            ),
+            label: Text(
+              option,
+              style: TextStyle(color: foregroundColor),
+            ),
+            backgroundColor: backgroundColor,
+            onPressed: () {
+              onChanged(state.cycleOption(option));
+            },
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+@override
+bool matchesFilter({
+  required dynamic value,
+  required dynamic filter,
+}) {
+  debugPrint('\n========== METADATA FILTER DEBUG ==========');
+  debugPrint('Column mode: ${config.mode}');
+  debugPrint('Raw record value: $value');
+  debugPrint('Record value type: ${value.runtimeType}');
+  debugPrint('Filter type: ${filter.runtimeType}');
+
+  if (filter is! MetadataFilterState) {
+    debugPrint('FILTER RESULT: true (no valid filter)');
+    return true;
+  }
+
+  final included = filter.optionStates.entries
+      .where((entry) => entry.value == MetadataOptionFilter.include)
+      .map((entry) => entry.key)
+      .toSet();
+
+  final excluded = filter.optionStates.entries
+      .where((entry) => entry.value == MetadataOptionFilter.exclude)
+      .map((entry) => entry.key)
+      .toSet();
+
+  debugPrint('Filter state: ${filter.optionStates}');
+  debugPrint('Included options: $included');
+  debugPrint('Excluded options: $excluded');
+
+  if (included.isEmpty && excluded.isEmpty) {
+    debugPrint('FILTER RESULT: true (no active filters)');
+    return true;
+  }
+
+  final Set<String> recordOptions;
+
+  if (value is List) {
+    recordOptions = value
+        .map((item) => item.toString().trim())
+        .where((item) => item.isNotEmpty)
+        .toSet();
+  } else if (value is String && value.trim().isNotEmpty) {
+    if (config.mode == MetadataMode.multiSelect) {
+      recordOptions = value
+          .split(',')
+          .map((item) => item.trim())
+          .where((item) => item.isNotEmpty)
+          .toSet();
+    } else {
+      recordOptions = {value.trim()};
+    }
+  } else {
+    recordOptions = {};
+  }
+
+  debugPrint('Parsed record options: $recordOptions');
+  debugPrint('Excluded intersection: ${recordOptions.intersection(excluded)}');
+  debugPrint('Included intersection: ${recordOptions.intersection(included)}');
+
+  if (recordOptions.intersection(excluded).isNotEmpty) {
+    debugPrint('FILTER RESULT: false (excluded option found)');
+    return false;
+  }
+
+  if (included.isNotEmpty &&
+      recordOptions.intersection(included).isEmpty) {
+    debugPrint('FILTER RESULT: false (no included option found)');
+    return false;
+  }
+
+  debugPrint('FILTER RESULT: true');
+  return true;
+}
   String _displayMode(MetadataMode mode) {
     switch (mode) {
-      case MetadataMode.freeText:
-        return 'Free Text';
 
       case MetadataMode.singleSelect:
         return 'Single Select';
@@ -342,7 +515,6 @@ class MetadataColumn extends ColumnType {
 }
 
 enum MetadataMode {
-  freeText,
   singleSelect,
   multiSelect,
 }

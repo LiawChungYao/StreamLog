@@ -72,20 +72,17 @@ class SheetMainScreen extends StatefulWidget {
 
 class _SheetMainScreenState extends State<SheetMainScreen> {
   LogSchema? schema;
-
   bool loading = true;
   bool savingSchema = false;
   bool loadingRecords = false;
-
+int _filterResetVersion = 0;
   // ============================================================
   // RECORDS
   // ============================================================
 
   List<Map<String, dynamic>> records = [];
 
-  String? filterColumnId;
-  String filterText = '';
-
+  final Map<String, dynamic> columnFilters = {};
   // ============================================================
   // INITIALIZATION
   // ============================================================
@@ -331,68 +328,34 @@ class _SheetMainScreenState extends State<SheetMainScreen> {
   // ============================================================
   // FILTERED RECORDS
   // ============================================================
+List<IndexedRecord> get filteredRecords {
+  return records
+      .asMap()
+      .entries
+      .where((entry) {
+        final record = entry.value;
 
-  List<IndexedRecord> get filteredRecords {
-    final query = filterText.trim().toLowerCase();
+        return schema!.columns.every((column) {
+          return column.type.matchesFilter(
+            value: record[column.id],
+            filter: columnFilters[column.id],
+          );
+        });
+      })
+      .map(
+        (entry) => IndexedRecord(
+          originalIndex: entry.key,
+          record: entry.value,
+        ),
+      )
+      .toList();
+}
+  void _clearFilters() {
 
-    // ----------------------------------------------------------
-    // No filter
-    // ----------------------------------------------------------
-
-    if (query.isEmpty) {
-      return records
-          .asMap()
-          .entries
-          .map(
-            (entry) => IndexedRecord(
-              originalIndex: entry.key,
-              record: entry.value,
-            ),
-          )
-          .toList();
-    }
-
-    // ----------------------------------------------------------
-    // Apply filter
-    // ----------------------------------------------------------
-
-    return records
-        .asMap()
-        .entries
-        .where((entry) {
-          final record = entry.value;
-
-          // ----------------------------------------------------
-          // Search all columns
-          // ----------------------------------------------------
-
-          if (filterColumnId == null) {
-            return record.values.any(
-              (value) => value
-                  .toString()
-                  .toLowerCase()
-                  .contains(query),
-            );
-          }
-
-          // ----------------------------------------------------
-          // Search selected column
-          // ----------------------------------------------------
-
-          final value = record[filterColumnId];
-
-          return value
-              .toString()
-              .toLowerCase()
-              .contains(query);
-        })
-        .map(
-          (entry) => IndexedRecord(
-            originalIndex: entry.key,
-            record: entry.value,
-          ),
-        )
-        .toList();
+    setState(() {
+      columnFilters.clear();
+      _filterResetVersion++;
+    });
   }
 
   // ============================================================
@@ -510,6 +473,7 @@ class _SheetMainScreenState extends State<SheetMainScreen> {
                                   setState(() {
                                     schema =
                                         updatedSchema;
+                                    columnFilters.clear();
                                     savingSchema = false;
                                   });
 
@@ -611,14 +575,10 @@ class _SheetMainScreenState extends State<SheetMainScreen> {
                 // ==================================================
                 // FILTER
                 // ==================================================
-
-                _buildRecordFilter(),
+                
+                _buildColumnFilters(),
 
                 const SizedBox(height: 12),
-
-                // ==================================================
-                // RECORD LIST
-                // ==================================================
 
                 Expanded(
                   child: _buildRecordsList(),
@@ -673,94 +633,123 @@ class _SheetMainScreenState extends State<SheetMainScreen> {
   // ============================================================
   // RECORD FILTER
   // ============================================================
-
-  Widget _buildRecordFilter() {
-    return Row(
-      children: [
-        // --------------------------------------------------------
-        // COLUMN FILTER
-        // --------------------------------------------------------
-
-        Expanded(
-          flex: 2,
-
-          child: DropdownButtonFormField<String?>(
-            value: filterColumnId,
-
-            decoration: const InputDecoration(
-              labelText: 'Filter by',
-              border: OutlineInputBorder(),
-
-              contentPadding:
-                  EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
-            ),
-
-            items: [
-              const DropdownMenuItem<String?>(
-                value: null,
-                child: Text('All Columns'),
-              ),
-
-              ...schema!.columns.map(
-                (column) {
-                  return DropdownMenuItem<String?>(
-                    value: column.id,
-
-                    child: Text(
-                      column.name,
-                      overflow:
-                          TextOverflow.ellipsis,
-                    ),
-                  );
-                },
-              ),
-            ],
-
-            onChanged: (value) {
-              setState(() {
-                filterColumnId = value;
-              });
-            },
-          ),
-        ),
-
-        const SizedBox(width: 12),
-
-        // --------------------------------------------------------
-        // SEARCH
-        // --------------------------------------------------------
-
-        Expanded(
-          flex: 3,
-
-          child: TextField(
-            decoration: const InputDecoration(
-              labelText: 'Search',
-              prefixIcon:
-                  Icon(Icons.search),
-              border: OutlineInputBorder(),
-
-              contentPadding:
-                  EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
-            ),
-
-            onChanged: (value) {
-              setState(() {
-                filterText = value;
-              });
-            },
-          ),
-        ),
-      ],
+  Widget _buildColumnFilters() {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: _showColumnFiltersDialog,
+        icon: const Icon(Icons.filter_list),
+        label: const Text('Configure Filters'),
+      ),
     );
   }
 
+  Future<void> _showColumnFiltersDialog() async {
+  // Work on a temporary copy.
+  // Changes won't affect the actual records until Apply is pressed.
+  final draftFilters = Map<String, dynamic>.from(columnFilters);
+
+  int dialogResetVersion = 0;
+
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      return StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            title: const Text('Configure Filters'),
+
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight:
+                      MediaQuery.of(context).size.height * 0.6,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: schema!.columns.map((column) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              column.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+
+                            const SizedBox(height: 8),
+
+                            KeyedSubtree(
+                              key: ValueKey(
+                                '${column.id}_$dialogResetVersion',
+                              ),
+                              child: column.type.buildFilter(
+                                context: context,
+                                column: column,
+                                filter: draftFilters[column.id],
+                                onChanged: (newFilter) {
+                                  setDialogState(() {
+                                    draftFilters[column.id] = newFilter;
+                                  });
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+            ),
+
+            actions: [
+              // Clear temporary filters
+              TextButton(
+                onPressed: () {
+                  setDialogState(() {
+                    draftFilters.clear();
+                    dialogResetVersion++;
+                  });
+                },
+                child: const Text('Clear'),
+              ),
+
+              // Discard changes
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                },
+                child: const Text('Cancel'),
+              ),
+
+              // Apply filters
+              ElevatedButton(
+                onPressed: () {
+                  setState(() {
+                    columnFilters
+                      ..clear()
+                      ..addAll(draftFilters);
+                  });
+
+                  Navigator.pop(dialogContext);
+                },
+                child: const Text('Apply'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
   // ============================================================
   // RECORD LIST
   // ============================================================

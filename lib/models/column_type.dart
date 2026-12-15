@@ -44,6 +44,34 @@ abstract class ColumnType {
 
   String? validate(dynamic value);
 
+  // ============================================================
+  // FILTERING
+  // ============================================================
+
+  /// Builds the filter controls for this column type.
+  ///
+  /// [filter] contains the current filter state.
+  /// [onChanged] returns the updated filter state.
+  ///
+  /// Default: no filter controls.
+  Widget buildFilter({
+    required BuildContext context,
+    required LogColumn column,
+    required dynamic filter,
+    required ValueChanged<dynamic> onChanged,
+  }) {
+    return const SizedBox.shrink();
+  }
+
+  /// Determines whether a record value matches the active filter.
+  ///
+  /// Default: allow all records.
+  bool matchesFilter({
+    required dynamic value,
+    required dynamic filter,
+  }) {
+    return true;
+  }
 
   @override
   bool operator ==(Object other) {

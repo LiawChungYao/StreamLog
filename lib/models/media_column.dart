@@ -10,6 +10,12 @@ import '/util/ui_helper.dart';
 import 'column_type.dart';
 import 'log_column.dart';
 
+enum MediaFilter {
+  all,
+  hasMedia,
+  noMedia,
+}
+
 class MediaColumn extends ColumnType {
   final MediaConfig config;
 
@@ -386,6 +392,67 @@ class MediaColumn extends ColumnType {
       Icons.insert_drive_file,
       size: 48,
     );
+  }
+
+  @override
+  Widget buildFilter({
+    required BuildContext context,
+    required LogColumn column,
+    required dynamic filter,
+    required ValueChanged<dynamic> onChanged,
+  }) {
+    final selectedFilter = filter is MediaFilter
+        ? filter
+        : MediaFilter.all;
+
+    return DropdownButtonFormField<MediaFilter>(
+      value: selectedFilter,
+      decoration: InputDecoration(
+        labelText: column.name,
+        border: const OutlineInputBorder(),
+        isDense: true,
+      ),
+      items: const [
+        DropdownMenuItem(
+          value: MediaFilter.all,
+          child: Text('All'),
+        ),
+        DropdownMenuItem(
+          value: MediaFilter.hasMedia,
+          child: Text('Has media'),
+        ),
+        DropdownMenuItem(
+          value: MediaFilter.noMedia,
+          child: Text('No media'),
+        ),
+      ],
+      onChanged: (value) {
+        onChanged(value ?? MediaFilter.all);
+      },
+    );
+  }
+
+  @override
+  bool matchesFilter({
+    required dynamic value,
+    required dynamic filter,
+  }) {
+    final selectedFilter = filter is MediaFilter
+        ? filter
+        : MediaFilter.all;
+
+    final hasMedia = _extractUrls(value).isNotEmpty;
+
+    switch (selectedFilter) {
+      case MediaFilter.all:
+        return true;
+
+      case MediaFilter.hasMedia:
+        return hasMedia;
+
+      case MediaFilter.noMedia:
+        return !hasMedia;
+    }
   }
 
   // ---------------------------------------------------------------------------

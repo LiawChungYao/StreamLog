@@ -48,4 +48,40 @@ class TextColumn extends ColumnType {
       ),
     );
   }
+
+  @override
+  Widget buildFilter({
+    required BuildContext context,
+    required LogColumn column,
+    required dynamic filter,
+    required ValueChanged<dynamic> onChanged,
+  }) {
+    return TextFormField(
+      key: ValueKey(column.id),
+      initialValue: filter?.toString() ?? '',
+      decoration: InputDecoration(
+        labelText: 'Search ${column.name}',
+        hintText: 'Contains...',
+        border: const OutlineInputBorder(),
+        isDense: true,
+      ),
+      onChanged: onChanged,
+    );
+  }
+
+  @override
+  bool matchesFilter({
+    required dynamic value,
+    required dynamic filter,
+  }) {
+    final query = filter?.toString().trim() ?? '';
+
+    if (query.isEmpty) {
+      return true;
+    }
+
+    return (value?.toString() ?? '')
+        .toLowerCase()
+        .contains(query.toLowerCase());
+  }
 }
